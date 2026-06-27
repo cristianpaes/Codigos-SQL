@@ -1,0 +1,98 @@
+--DROP VIEW VW_RECEITAS_DESPESAS_BAIXADAS
+--CREATE VIEW VW_RECEITAS_DESPESAS_BAIXADAS as 
+select format(FIN.DTVENC,'dd/MM/yyyy') AS DT_VENCIMENTO,
+format(FIN.DTNEG,'dd/MM/yyyy') AS DT_NEGOCIACAO,
+format(FIN.DHBAIXA,'dd/MM/yyyy') AS DT_BAIXA,
+fin.nufin as nufin,
+nat.CODNAT AS COD_NATUREZA,
+NAT.DESCRNAT AS NATUREZA,
+CUS.CODCENCUS AS COD_CENTRO_RESULT,
+CUS.DESCRCENCUS AS CENTRO_DE_RESULTADOS,
+
+((isnull(FIN.VLRDESDOB,0) + (CASE WHEN FIN.TIPMULTA = '1' THEN isnull(FIN.VLRMULTA,0) ELSE 0 END) + 
+(CASE WHEN FIN.TIPJURO = '1' 
+THEN isnull(FIN.VLRJURO,0) ELSE 0 END) + isnull(FIN.DESPCART,0) + 
+isnull(FIN.VLRVENDOR,0) - isnull(FIN.VLRDESC,0) - 
+(CASE WHEN FIN.IRFRETIDO = 'S' THEN isnull(FIN.VLRIRF,0) ELSE 0 END)
+- (CASE WHEN FIN.ISSRETIDO = 'S' THEN isnull(FIN.VLRISS,0) ELSE 0 END) - 
+(CASE WHEN FIN.INSSRETIDO = 'S' THEN isnull(FIN.VLRINSS,0) ELSE 0 END) - isnull(FIN.CARTAODESC,0) 
++ isnull((SELECT ROUND(SUM(I.VALOR * I.TIPIMP),2) 
+FROM TGFIMF I WHERE I.NUFIN = FIN.NUFIN),0) + 
+isnull(FIN.VLRMULTANEGOC,0) + isnull(FIN.VLRJURONEGOC,0) - isnull(FIN.VLRMULTALIB,0) - 
+isnull(FIN.VLRJUROLIB,0) + isnull(FIN.VLRVARCAMBIAL,0)) * isnull(FIN.RECDESP,0)) as vlr_liquido,
+
+isnull(t.descroper, 'Sem Descrição') as tipo_OP,
+fin.codtipoper as cod_op,
+emp.nomefantasia,
+par.nomeparc as Fornecedor,
+bco.codctabco,
+fin.VLRDESC, fin.VLRJURO, fin.VLRMULTA
+FROM TGFFIN FIN
+left JOIN TGFNAT NAT ON FIN.CODNAT = NAT.CODNAT
+left JOIN tsiemp EMP ON EMP.CODEMP = FIN.CODEMP    
+left JOIN TGFPAR PAR ON PAR.CODPARC = FIN.CODPARC
+left JOIN TSICUS CUS ON CUS.CODCENCUS = FIN.CODCENCUS
+left JOIN TSICTA CTA ON FIN.CODCTABCOINT = CTA.CODCTABCOINT
+left join tgfven ven on par.codvend = ven.codvend
+left join tgftop t on fin.codtipoper = t.codtipoper
+left join tsicta bco on fin.codctabcoint = bco.codctabcoint
+left join tgfrat rat on fin.nufin = rat.nufin
+where ( FIN.DHBAIXA BETWEEN '01/09/2024' and GETDATE())--:P_PERIODO.INI AND :P_PERIODO.FIN)
+--AND EMP.CODEMP IN :P_EMPRESA
+--and FIN.CODPARC = NULLVALUE(:P_CODPARC,FIN.CODPARC)
+--and NAT.CODNAT = NULLVALUE(:P_CODNAT,NAT.CODNAT)
+--and CUS.CODCENCUS = NULLVALUE(:P_CODCENCUS,CUS.CODCENCUS)
+and  FIN.provisao = 'N' 
+AND FIN.RATEADO = 'N'
+and fin.dhbaixa is not null
+AND (SELECT MBC.DHCONCILIACAO FROM TGFMBC MBC WHERE MBC.NUBCO = FIN.NUBCO) IS NOT NULL
+
+UNION 
+
+select format(FIN.DTVENC,'dd/MM/yyyy') AS DT_VENCIMENTO,
+format(FIN.DTNEG,'dd/MM/yyyy') AS DT_NEGOCIACAO,
+format(FIN.DHBAIXA,'dd/MM/yyyy') AS DT_BAIXA,
+fin.nufin as nufin,
+nat.CODNAT AS COD_NATUREZA,
+NAT.DESCRNAT AS NATUREZA,
+CUS.CODCENCUS AS COD_CENTRO_RESULT,
+CUS.DESCRCENCUS AS CENTRO_DE_RESULTADOS,
+
+((isnull((FIN.vlrdesdob*RAT.percrateio/100),0) + (CASE WHEN FIN.TIPMULTA = '1' THEN isnull(FIN.VLRMULTA,0) ELSE 0 END) + 
+(CASE WHEN FIN.TIPJURO = '1' 
+THEN isnull(FIN.VLRJURO,0) ELSE 0 END) + isnull(FIN.DESPCART,0) + 
+isnull(FIN.VLRVENDOR,0) - isnull(FIN.VLRDESC,0) - 
+(CASE WHEN FIN.IRFRETIDO = 'S' THEN isnull(FIN.VLRIRF,0) ELSE 0 END)
+- (CASE WHEN FIN.ISSRETIDO = 'S' THEN isnull(FIN.VLRISS,0) ELSE 0 END) - 
+(CASE WHEN FIN.INSSRETIDO = 'S' THEN isnull(FIN.VLRINSS,0) ELSE 0 END) - isnull(FIN.CARTAODESC,0) 
++ isnull((SELECT ROUND(SUM(I.VALOR * I.TIPIMP),2) 
+FROM TGFIMF I WHERE I.NUFIN = FIN.NUFIN),0) + 
+isnull(FIN.VLRMULTANEGOC,0) + isnull(FIN.VLRJURONEGOC,0) - isnull(FIN.VLRMULTALIB,0) - 
+isnull(FIN.VLRJUROLIB,0) + isnull(FIN.VLRVARCAMBIAL,0)) * isnull(FIN.RECDESP,0)) as vlr_liquido,
+
+
+isnull(t.descroper, 'Sem descrição' ) as tipo_OP,
+fin.codtipoper as cod_op,
+emp.nomefantasia,
+par.nomeparc as Fornecedor,
+bco.codctabco,
+fin.VLRDESC, fin.VLRJURO, fin.VLRMULTA
+FROM TGFFIN FIN
+left JOIN TGFRAT RAT ON RAT.NUFIN = FIN.NUFIN
+left JOIN TGFNAT NAT ON RAT.CODNAT = NAT.CODNAT
+left JOIN tsiemp EMP ON EMP.CODEMP = FIN.CODEMP    
+left JOIN TGFPAR PAR ON PAR.CODPARC = FIN.CODPARC
+left JOIN TSICUS CUS ON CUS.CODCENCUS = RAT.CODCENCUS
+left JOIN TSICTA CTA ON FIN.CODCTABCOINT = CTA.CODCTABCOINT
+left join tgfven ven on par.codvend = ven.codvend
+left join tgftop t on fin.codtipoper = t.codtipoper
+left join tsicta bco on fin.codctabcoint = bco.codctabcoint
+where ( FIN.DHBAIXA BETWEEN '01/09/2024' and GETDATE())--:P_PERIODO.INI AND :P_PERIODO.FIN)
+--AND EMP.CODEMP IN :P_EMPRESA
+--and FIN.CODPARC = NULLVALUE(:P_CODPARC,FIN.CODPARC)
+--and NAT.CODNAT = NULLVALUE(:P_CODNAT,NAT.CODNAT)
+--and CUS.CODCENCUS = NULLVALUE(:P_CODCENCUS,CUS.CODCENCUS)
+ and FIN.provisao = 'N' 
+AND FIN.RATEADO = 'S'
+and fin.dhbaixa is not null
+AND (SELECT MBC.DHCONCILIACAO FROM TGFMBC MBC WHERE MBC.NUBCO = FIN.NUBCO) IS NOT NULL
